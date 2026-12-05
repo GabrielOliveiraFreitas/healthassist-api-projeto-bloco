@@ -1,25 +1,29 @@
-"""Agente autônomo de atendimento (TP4) — HealthAssist.
+"""TP4 - Agente autonomo de triagem (OpenAI Agents SDK + Ollama local).
 
-Constrói um ``Agent`` com o OpenAI Agents SDK cuja única ferramenta
-(``@function_tool``) chama o endpoint ``POST /classify`` da própria API (protegido por
-JWT) para descobrir a intenção da mensagem do paciente. O ciclo do agente é executado
-com ``Runner.run`` e a conversa tem pelo menos 3 turnos.
+Cria um Agent que conversa com o paciente e usa uma @function_tool para
+chamar o endpoint POST /classify da propria HealthAssist API (autenticado
+por JWT), e roda o ciclo com Runner.run.
 
-Backend do LLM: por padrão aponta para um **Ollama local** (API compatível com OpenAI em
-``http://127.0.0.1:11434/v1``), de modo que não é preciso chave externa nem há custo.
-Para usar a OpenAI de verdade, defina ``OPENAI_API_KEY`` e ``AGENT_MODEL`` (ex.: gpt-4o-mini)
-e ``AGENT_OPENAI=1``.
+O "motor" (LLM) por tras do Agent e um modelo rodando local via Ollama,
+nao o modelo hospedado da OpenAI - a OpenAI Agents SDK e so a biblioteca
+usada para montar o Agent/tool/Runner, ela aceita qualquer backend
+compativel com a API da OpenAI.
 
-Pré-requisitos:
-  1. API HealthAssist rodando (com modelo treinado e /classify ativo).
-  2. Um usuário válido para o agente autenticar (AGENT_USER / AGENT_PASSWORD).
-  3. Ollama com um modelo que suporte tools (ex.: qwen2.5:7b) OU uma OPENAI_API_KEY.
+Como executar:
+    # 1. instalar e subir o Ollama com um modelo leve
+    ollama pull qwen2.5:7b
 
-Uso:
-    python -m scripts.agent_triagem
+    # 2. subir a API HealthAssist (uvicorn app.main:app) com o usuario
+    #    AGENT_USER ja existente (ver scripts/seed.py)
+
+    # 3. rodar o agente
+    export HEALTHASSIST_URL="http://127.0.0.1:8711"
+    export AGENT_USER="alice"
+    export AGENT_PASSWORD="senhaAlice123"
+    export OLLAMA_MODEL="qwen2.5:7b"
+    python agent_triagem.py
 """
 import asyncio
-import json
 import os
 
 import httpx
@@ -27,104 +31,97 @@ from agents import (
     Agent,
     OpenAIChatCompletionsModel,
     Runner,
+    ToolCallItem,
+    ToolCallOutputItem,
     function_tool,
     set_tracing_disabled,
 )
 from openai import AsyncOpenAI
 
-API_URL = os.getenv("HEALTHASSIST_URL", "http://127.0.0.1:8710")
+HEALTHASSIST_URL = os.getenv("HEALTHASSIST_URL", "http://127.0.0.1:8711")
 AGENT_USER = os.getenv("AGENT_USER", "alice")
 AGENT_PASSWORD = os.getenv("AGENT_PASSWORD", "")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434/v1")
-AGENT_MODEL = os.getenv("AGENT_MODEL", "qwen2.5:7b")
-USE_OPENAI = os.getenv("AGENT_OPENAI", "0") == "1"
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
 
-# Tracing do SDK exige chave da OpenAI; desligamos para rodar 100% local.
+# o Ollama nao usa chave de verdade, mas a biblioteca exige que o campo
+# nao venha vazio
+_ollama_client = AsyncOpenAI(base_url=OLLAMA_URL, api_key="ollama")
+
+# tracing manda eventos para o dashboard da OpenAI; como nao estamos
+# usando a OpenAI, desligamos para nao dar erro de rede/chave
 set_tracing_disabled(True)
 
-# Token JWT obtido uma vez e reutilizado pela ferramenta.
-_TOKEN: str = ""
+_token_cache: dict[str, str] = {}
 
 
-def _login() -> str:
-    """Autentica na HealthAssist API e devolve um Bearer JWT."""
-    resp = httpx.post(
-        f"{API_URL}/auth/token",
-        json={"username": AGENT_USER, "password": AGENT_PASSWORD},
-        timeout=10,
-    )
-    resp.raise_for_status()
-    return resp.json()["access_token"]
+def _get_token() -> str:
+    """Pega um token JWT fazendo login na propria API (uma vez, cacheado)."""
+    if "token" not in _token_cache:
+        resp = httpx.post(
+            f"{HEALTHASSIST_URL}/auth/token",
+            json={"username": AGENT_USER, "password": AGENT_PASSWORD},
+            timeout=10,
+        )
+        resp.raise_for_status()
+        _token_cache["token"] = resp.json()["access_token"]
+    return _token_cache["token"]
 
 
 @function_tool
 def classificar_intencao(texto: str) -> str:
-    """Classifica a intenção de uma mensagem de paciente usando o modelo da HealthAssist API.
-
-    Args:
-        texto: a mensagem do paciente, em português.
-
-    Returns:
-        JSON com a intenção prevista (``intent``), a probabilidade e a versão do modelo.
+    """Classifica a intencao do paciente chamando o endpoint /classify da API,
+    que usa o modelo treinado (TF-IDF + LogisticRegression). Retorna a
+    intencao prevista e a probabilidade.
     """
+    token = _get_token()
     resp = httpx.post(
-        f"{API_URL}/classify",
-        headers={"Authorization": f"Bearer {_TOKEN}"},
+        f"{HEALTHASSIST_URL}/classify",
         json={"text": texto},
-        timeout=30,
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=10,
     )
-    if resp.status_code != 200:
-        return json.dumps({"erro": f"status {resp.status_code}", "corpo": resp.text[:200]})
-    return json.dumps(resp.json(), ensure_ascii=False)
+    resp.raise_for_status()
+    data = resp.json()
+    return f"intencao={data['intent']} probabilidade={data['probability']:.2f}"
 
 
-INSTRUCTIONS = (
-    "Você é o assistente de triagem da HealthAssist, um serviço de atendimento a pacientes. "
-    "Para cada mensagem do paciente, use SEMPRE a ferramenta `classificar_intencao` para "
-    "descobrir a intenção (ex.: Tratamento, Diagnóstico, Escolha de profissionais de saúde, "
-    "Epidemiologia, Estilo de vida saudável, Anatomia e fisiologia, Outros). "
-    "Depois, responda em português de forma acolhedora e objetiva, citando a intenção "
-    "detectada e orientando o próximo passo da triagem. Você NÃO dá diagnóstico médico nem "
-    "prescreve tratamento: apenas direciona. Se a probabilidade for baixa, diga que vai "
-    "confirmar com um atendente humano."
+agent = Agent(
+    name="Triagem HealthAssist",
+    instructions=(
+        "Voce e um assistente de triagem medica inicial. Sempre use a ferramenta "
+        "classificar_intencao para entender a intencao do paciente antes de responder. "
+        "Responda de forma acolhedora e objetiva. Nunca de diagnostico nem prescreva "
+        "tratamento. Se a probabilidade retornada pela ferramenta for baixa (abaixo de "
+        "0.5), diga que vai encaminhar para um atendente humano."
+    ),
+    tools=[classificar_intencao],
+    model=OpenAIChatCompletionsModel(model=OLLAMA_MODEL, openai_client=_ollama_client),
 )
 
 
-def _build_agent() -> Agent:
-    """Monta o Agent com o backend de LLM (Ollama local por padrão)."""
-    if USE_OPENAI:
-        # Usa a OpenAI padrão (requer OPENAI_API_KEY no ambiente).
-        return Agent(name="Triagem HealthAssist", instructions=INSTRUCTIONS,
-                     model=os.getenv("AGENT_MODEL", "gpt-4o-mini"),
-                     tools=[classificar_intencao])
-    client = AsyncOpenAI(base_url=OLLAMA_URL, api_key="ollama")
-    model = OpenAIChatCompletionsModel(model=AGENT_MODEL, openai_client=client)
-    return Agent(name="Triagem HealthAssist", instructions=INSTRUCTIONS,
-                 model=model, tools=[classificar_intencao])
-
-
 async def main() -> None:
-    """Executa uma conversa de 3 turnos com o agente, mantendo o histórico entre turnos."""
-    global _TOKEN
-    _TOKEN = _login()
-    agent = _build_agent()
-
-    turnos = [
-        "Oi, fiz uma cirurgia no joelho mês passado. Qual fisioterapia ajuda na recuperação?",
-        "E qual especialista eu procuro para acompanhar essa recuperação?",
-        "Entendi. Isso que eu tenho é contagioso para outras pessoas?",
+    conversa = [
+        "Oi, fiz uma cirurgia no joelho mes passado. Qual fisioterapia ajuda na recuperacao?",
+        "E qual especialista eu procuro para acompanhar essa recuperacao?",
+        "Entendi. Isso que eu tenho e contagioso para outras pessoas?",
     ]
 
-    historico: list = []
-    for i, fala in enumerate(turnos, start=1):
-        entrada = historico + [{"role": "user", "content": fala}]
-        resultado = await Runner.run(agent, entrada)
-        print(f"\n===== TURNO {i} =====")
-        print(f"[Paciente] {fala}")
-        print(f"[Agente]   {resultado.final_output}")
-        historico = resultado.to_input_list()
+    history = []
+    for turno, mensagem in enumerate(conversa, start=1):
+        print(f"\n=== Turno {turno} ===")
+        print(f"Paciente: {mensagem}")
+        history.append({"role": "user", "content": mensagem})
+        result = await Runner.run(agent, history)
 
-    print("\nConversa concluída (3 turnos).")
+        for item in result.new_items:
+            if isinstance(item, ToolCallItem):
+                print("[tool call] classificar_intencao chamada pelo agente")
+            if isinstance(item, ToolCallOutputItem):
+                print(f"[tool output] {item.output}")
+
+        print(f"Agente: {result.final_output}")
+        history = result.to_input_list()
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 {
-  "version": "healthassist-intents-tp4-v1",
-  "sha256": "2a53a92513ca6bfc0b21a23a5037f0b589dbfc65eecb0d9dd01969e88af67ec7",
+  "version": "healthassist-intents-tp4-lucas-v1",
+  "sha256": "6c25e5dc45ff1ed30d8aef7befde0c0b7d9600d4a7a0bb94c170f352a10bfb47",
   "sklearn_version": "1.9.1",
   "classes": [
     "Anatomia e fisiologia",
@@ -12,16 +12,15 @@
     "Tratamento"
   ],
   "best_params": {
+    "clf__C": 1.0,
     "tfidf__ngram_range": [
       1,
       1
-    ],
-    "tfidf__min_df": 3,
-    "clf__C": 1.0
+    ]
   },
   "metrics": {
-    "f1_macro": 0.5185,
-    "accuracy": 0.7233,
+    "f1_macro": 0.5088,
+    "accuracy": 0.7274,
     "baseline_f1_macro": 0.0846,
     "baseline_accuracy": 0.4209
   },

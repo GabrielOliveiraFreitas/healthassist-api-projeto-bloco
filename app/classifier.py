@@ -1,64 +1,72 @@
-"""Carregamento e uso do classificador de intenções (TF-IDF + LogisticRegression).
-
-O artefato é um Pipeline scikit-learn treinado em ``eda/classificacao_tp4.py`` e
-versionado em ``models/``. Nunca desserialize artefatos enviados pelo usuário: só o
-arquivo local confiável é carregado, e ainda assim a integridade é checada por SHA-256
-e a versão do scikit-learn é validada contra o manifest (evita desserialização
-incompatível, CWE-502).
+"""Carrega o classificador de intencoes treinado e expoe uma funcao simples
+de classificacao, usada pela rota /classify.
 """
 import hashlib
-import io
 import json
-from functools import lru_cache
+import logging
 from pathlib import Path
-from typing import Tuple
 
 import joblib
 import sklearn
 
-MODEL_DIR = Path(__file__).resolve().parents[1] / "models"
-MODEL_PATH = MODEL_DIR / "intent_classifier.joblib"
-MANIFEST_PATH = MODEL_DIR / "manifest.json"
+logger = logging.getLogger(__name__)
+
+MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "intent_classifier.joblib"
+MANIFEST_PATH = Path(__file__).resolve().parent.parent / "models" / "manifest.json"
+
+_model = None
+_manifest = None
 
 
-class ClassifierUnavailable(RuntimeError):
-    """Modelo ausente, corrompido ou incompatível com o ambiente."""
-
-
-@lru_cache(maxsize=1)
-def load_classifier() -> Tuple[object, dict]:
-    """Carrega o Pipeline treinado validando integridade (SHA-256) e versão do sklearn.
-
-    Levanta ``ClassifierUnavailable`` em qualquer inconsistência, para que a rota
-    responda 503 em vez de servir um modelo não confiável.
+def _load() -> None:
+    """Carrega o modelo e o manifest uma unica vez, conferindo a integridade
+    do arquivo (hash) e a versao do scikit-learn antes de usar.
     """
-    try:
-        manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-        raw = MODEL_PATH.read_bytes()
-    except OSError as exc:
-        raise ClassifierUnavailable("Artefato do modelo ausente") from exc
+    global _model, _manifest
 
-    if hashlib.sha256(raw).hexdigest() != manifest.get("sha256"):
-        raise ClassifierUnavailable("Falha na checagem de integridade do modelo")
-    if sklearn.__version__ != manifest.get("sklearn_version"):
-        raise ClassifierUnavailable(
-            f"Versão do scikit-learn incompatível: ambiente {sklearn.__version__} "
-            f"!= manifest {manifest.get('sklearn_version')}"
+    if not MODEL_PATH.exists() or not MANIFEST_PATH.exists():
+        logger.warning("Modelo de classificacao nao encontrado em %s", MODEL_PATH)
+        return
+
+    with open(MANIFEST_PATH, encoding="utf-8") as f:
+        manifest = json.load(f)
+
+    with open(MODEL_PATH, "rb") as f:
+        file_bytes = f.read()
+    sha256 = hashlib.sha256(file_bytes).hexdigest()
+
+    if sha256 != manifest["sha256"]:
+        logger.error("Hash do modelo nao bate com o manifest; modelo nao sera carregado")
+        return
+
+    if sklearn.__version__ != manifest["sklearn_version"]:
+        logger.warning(
+            "Versao do scikit-learn instalada (%s) difere da usada no treino (%s)",
+            sklearn.__version__,
+            manifest["sklearn_version"],
         )
 
-    model = joblib.load(io.BytesIO(raw))
-    if list(getattr(model, "classes_", [])) != manifest.get("classes"):
-        raise ClassifierUnavailable("Rótulos do modelo divergem do manifest")
-    return model, manifest
+    _model = joblib.load(MODEL_PATH)
+    _manifest = manifest
+    logger.info("Modelo de classificacao carregado: %s", manifest["version"])
 
 
-def classify_text(text: str) -> dict:
-    """Classifica a intenção de um texto, retornando intent, probabilidade e versão."""
-    model, manifest = load_classifier()
-    proba = model.predict_proba([text])[0]
-    index = int(proba.argmax())
-    return {
-        "intent": str(model.classes_[index]),
-        "probability": float(proba[index]),
-        "model_version": manifest["version"],
-    }
+_load()
+
+
+def is_ready() -> bool:
+    """Indica se o modelo foi carregado com sucesso."""
+    return _model is not None
+
+
+def classify_text(text: str) -> tuple[str, float]:
+    """Classifica o texto e retorna (intencao prevista, probabilidade)."""
+    probas = _model.predict_proba([text])[0]
+    classes = _model.classes_
+    best_idx = probas.argmax()
+    return classes[best_idx], float(probas[best_idx])
+
+
+def model_version() -> str:
+    """Versao do modelo carregado (usada na resposta da rota)."""
+    return _manifest["version"] if _manifest else "indisponivel"
