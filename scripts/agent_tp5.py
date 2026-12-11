@@ -21,7 +21,7 @@ Backend do LLM: qualquer endpoint compativel com a API da OpenAI. O padrao e o
 Ollama local (qwen2.5:7b). LLM_API_KEY_ENV e o NOME da variavel que guarda a
 chave (ex.: GROQ_API_KEY), para a chave nunca aparecer em comando nem em arquivo.
 Exemplo com Groq:
-    LLM_BASE_URL=https://api.groq.com/openai/v1 LLM_MODEL=openai/gpt-oss-120b \
+    LLM_BASE_URL=https://api.groq.com/openai/v1 LLM_MODEL=qwen/qwen3.8-27b \
     LLM_API_KEY_ENV=GROQ_API_KEY python scripts/agent_tp5.py comparar --casos b
 OLLAMA_URL e OLLAMA_MODEL (nomes do TP4) continuam aceitos como fallback.
 """

@@ -38,4 +38,4 @@ testpaths = ["tests"]
 filterwarnings = ["ignore::DeprecationWarning"]
 
 [tool.coverage.run]
-omit = ["scripts/agent_triagem.py"]
+omit = ["scripts/agent_triagem.py", "scripts/agent_tp5.py"]
