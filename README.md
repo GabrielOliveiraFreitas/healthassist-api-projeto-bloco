@@ -1,5 +1,8 @@
 # HealthAssist API — Triagem Médica
 
+> **Repositório (GitHub):** https://github.com/GabrielOliveiraFreitas/healthassist-api-projeto-bloco  
+> Entrega do TP5 na branch `entrega-tp5` (PR #2). Índice: [`ENTREGA_TP5.md`](ENTREGA_TP5.md).
+
 API de triagem médica com autenticação JWT, construída em FastAPI. Este repositório
 corresponde ao TP2 do Projeto de Bloco: **LGPD de Saúde + Proteção contra DoS** —
 hardening OWASP Top 10 sobre a base entregue no TP1.
