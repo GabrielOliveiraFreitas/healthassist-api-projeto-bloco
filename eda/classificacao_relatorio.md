@@ -63,6 +63,22 @@ Melhor **F1-macro na validação cruzada**: **0.430**.
 
 O modelo supera a baseline em **0.434** de F1-macro (0.085 → 0.518). A baseline atinge acurácia de 0.421 apenas prevendo sempre a classe majoritária, mas seu F1-macro é baixíssimo — isso ilustra por que **a acurácia sozinha engana** num problema tão desbalanceado, e por que escolhemos F1-macro como métrica principal.
 
+## 6b. ROC-AUC (one-vs-rest)
+
+- **ROC-AUC macro**: **0.837** · **ponderada**: **0.880** · baseline `DummyClassifier`: **0.500** (probabilidade constante).
+
+| Classe | ROC-AUC (OvR) |
+|---|---:|
+| Escolha de profissionais de saúde | 0.962 |
+| Diagnóstico | 0.901 |
+| Tratamento | 0.895 |
+| Outros | 0.806 |
+| Epidemiologia | 0.792 |
+| Anatomia e fisiologia | 0.769 |
+| Estilo de vida saudável | 0.732 |
+
+A AUC alta contrasta com o F1-macro moderado: o modelo **ordena** bem os textos por intenção (há sinal até nas classes raras), mas o `argmax` favorece as classes majoritárias por causa do desbalanceamento (hipótese 2 do TP1). Próximos passos: `class_weight='balanced'` e ajuste de limiar por classe. Curvas em `eda/roc_curvas.png`.
+
 ## 7. Matriz de confusão
 
 Ver `eda/matriz_confusao.png` (contagens no conjunto de teste). As confusões concentram-se entre _Tratamento_ e _Diagnóstico_ (classes majoritárias e semanticamente próximas) e nas classes minoritárias, que têm pouquíssimos exemplos.

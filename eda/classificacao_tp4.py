@@ -41,9 +41,11 @@ from sklearn.metrics import (
     classification_report,
     confusion_matrix,
     f1_score,
+    roc_auc_score,
 )
 from sklearn.model_selection import GridSearchCV, GroupShuffleSplit, StratifiedGroupKFold
 from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import label_binarize
 
 import joblib
 
@@ -238,6 +240,23 @@ def main() -> None:
         f"(DummyClassifier most_frequent)"
     )
 
+    # ROC-AUC one-vs-rest (multiclasse): mede a capacidade de ORDENAR os textos
+    # por intenção, independente do limiar do argmax. Dummy = 0.5 por construção.
+    proba_test = best_model.predict_proba(X_test)
+    classes_modelo = list(best_model.classes_)
+    y_test_bin = label_binarize(y_test, classes=classes_modelo)
+    auc_macro = roc_auc_score(
+        y_test, proba_test, multi_class="ovr", average="macro", labels=classes_modelo
+    )
+    auc_weighted = roc_auc_score(
+        y_test, proba_test, multi_class="ovr", average="weighted", labels=classes_modelo
+    )
+    auc_por_classe = {
+        c: float(roc_auc_score(y_test_bin[:, i], proba_test[:, i]))
+        for i, c in enumerate(classes_modelo)
+    }
+    print(f"[roc-auc] macro OvR = {auc_macro:.4f} | ponderada = {auc_weighted:.4f}")
+
     # ----------------------------------------------------------------- #
     # 6. Matriz de confusão (PNG)
     # ----------------------------------------------------------------- #
@@ -312,6 +331,9 @@ def main() -> None:
         accuracy=accuracy,
         baseline_f1=baseline_f1,
         baseline_acc=baseline_acc,
+        auc_macro=auc_macro,
+        auc_weighted=auc_weighted,
+        auc_por_classe=auc_por_classe,
         n_train=len(X_train),
         n_test=len(X_test),
         classes=classes,
@@ -331,6 +353,9 @@ def _escrever_relatorio(
     accuracy: float,
     baseline_f1: float,
     baseline_acc: float,
+    auc_macro: float,
+    auc_weighted: float,
+    auc_por_classe: dict[str, float],
     n_train: int,
     n_test: int,
     classes: list[str],
@@ -447,6 +472,24 @@ def _escrever_relatorio(
         "mas seu F1-macro é baixíssimo — isso ilustra por que **a acurácia "
         "sozinha engana** num problema tão desbalanceado, e por que "
         "escolhemos F1-macro como métrica principal.\n"
+    )
+
+    linhas.append("## 6b. ROC-AUC (one-vs-rest)\n")
+    linhas.append(
+        f"- **ROC-AUC macro**: **{auc_macro:.3f}** · **ponderada**: **{auc_weighted:.3f}** "
+        "· baseline `DummyClassifier`: **0.500** (probabilidade constante).\n"
+    )
+    linhas.append("| Classe | ROC-AUC (OvR) |")
+    linhas.append("|---|---:|")
+    for c, v in sorted(auc_por_classe.items(), key=lambda kv: -kv[1]):
+        linhas.append(f"| {c} | {v:.3f} |")
+    linhas.append("")
+    linhas.append(
+        "A AUC alta contrasta com o F1-macro moderado: o modelo **ordena** bem os "
+        "textos por intenção (há sinal até nas classes raras), mas o `argmax` "
+        "favorece as classes majoritárias por causa do desbalanceamento (hipótese 2 "
+        "do TP1). Próximos passos: `class_weight='balanced'` e ajuste de limiar por "
+        "classe. Curvas em `eda/roc_curvas.png`.\n"
     )
 
     linhas.append("## 7. Matriz de confusão\n")
