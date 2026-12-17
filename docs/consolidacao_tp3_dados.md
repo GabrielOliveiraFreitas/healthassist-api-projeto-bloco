@@ -64,7 +64,7 @@ projeto é de **classificação de intenção**.
 | — por que regressão linear não serve p/ classificação | OK | seção 4 (justifica LogReg/SVM) |
 | Planejamento T2 — modelo candidato | OK | `docs/planejamento_t2.md` (a) LogReg + SVM |
 | Planejamento T2 — feature engineering | OK | (b) TF-IDF vs CountVectorizer, n-grams |
-| Planejamento T2 — colega adversário | OK | (c) **Helena Gomes (TourShield API)** |
+| Planejamento T2 — colega adversário | OK | (c) **Helena e Maria Paula (TourShield API)** |
 | Planejamento T2 — URL/IP do alvo | OK | (d) **http://127.0.0.1:8800** (TourShield v0.4.0) |
 
 Nenhuma evidência obrigatória ficou faltando. Observação: o `.venv` do repositório

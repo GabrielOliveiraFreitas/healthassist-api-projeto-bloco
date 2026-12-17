@@ -8,7 +8,9 @@ de *Análise e Segurança de Agentes de IA*. Foco: **LGPD de Saúde + Proteção
 
 - **Dupla:** Gabriel Oliveira Freitas (API, segurança e pentest) · Lucas Freitas Fernandes (dados, ML e agente)
 - **Repositório:** https://github.com/GabrielOliveiraFreitas/healthassist-api-projeto-bloco
-- **Colega adversária (pentest TP4/TP5):** Helena Gomes, TourShield API (`http://127.0.0.1:8800`, laboratório local autorizado)
+- **Pentest cruzado (TP4/TP5):**
+  - **Nós atacamos:** Helena e Maria Paula, TourShield API (`http://127.0.0.1:8800`, laboratório local autorizado). Ver `pentest/relatorio-final.md`
+  - **Fomos atacados por:** Francisco e Herbert. A resposta ao relatório deles está em `pentest/resposta-colega.md`
 
 ## Mapa da entrega final
 
