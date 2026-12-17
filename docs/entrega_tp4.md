@@ -1,7 +1,8 @@
 # HealthAssist API — Entrega TP4
 
 **Autor:** Gabriel Oliveira Freitas · **Disciplina:** Análise e Segurança de Agentes de IA · **Data:** 2026-11-26
-**Repositório:** healthassist-api · **LLM do agente:** Ollama local (`qwen2.5:7b`)
+**LLM do agente:** Ollama local (`qwen2.5:7b`)
+**Repositório:** https://github.com/GabrielOliveiraFreitas/healthassist-api-projeto-bloco
 
 ## Checklist das evidências obrigatórias
 
