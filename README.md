@@ -3,17 +3,38 @@
 > **Repositório (GitHub):** https://github.com/GabrielOliveiraFreitas/healthassist-api-projeto-bloco  
 > Entrega do TP5 na branch `entrega-tp5` (PR #2). Índice: [`ENTREGA_TP5.md`](ENTREGA_TP5.md).
 
-API de triagem médica com autenticação JWT, construída em FastAPI. Este repositório
-corresponde ao TP2 do Projeto de Bloco: **LGPD de Saúde + Proteção contra DoS** —
-hardening OWASP Top 10 sobre a base entregue no TP1.
+API de triagem médica com autenticação JWT, construída em FastAPI: **Projeto de Bloco completo (TP1 a TP5)**
+de *Análise e Segurança de Agentes de IA*. Foco: **LGPD de Saúde + Proteção contra DoS**.
+
+- **Dupla:** Gabriel Oliveira Freitas (API, segurança e pentest) · Lucas Freitas Fernandes (dados, ML e agente)
+- **Repositório:** https://github.com/GabrielOliveiraFreitas/healthassist-api-projeto-bloco
+- **Pentest cruzado (TP4/TP5):**
+  - **Nós atacamos:** Helena e Maria Paula, TourShield API (`http://127.0.0.1:8800`, laboratório local autorizado). Ver `pentest/relatorio-final.md`
+  - **Fomos atacados por:** Francisco e Herbert. A resposta ao relatório deles está em `pentest/resposta-colega.md`
+
+## Mapa da entrega final
+
+| Etapa | O que foi feito | Onde está |
+|---|---|---|
+| TP1 | Dataset, EDA inicial, API + JWT, DFD/CIA | `eda/eda_medpt.ipynb`, `eda/eda.md`, `app/`, `docs/DFD.md` |
+| TP2 | Heatmap, teste de hipótese, relatório EDA, OWASP + ZAP | `eda/eda_medpt.ipynb`, `eda/eda_report_tp2.md`, `docs/zap-report.html`, `docs/owasp-zap-findings.md` |
+| TP3 | Regressão (R²/RMSE), pergunta de classificação, plano T2, pytest + CI | `eda/regressao_medpt.ipynb`, `docs/documento_pergunta_classificacao.md`, `docs/planejamento_t2.md`, `tests/`, `.github/workflows/` |
+| TP4 | Classificador (TF-IDF + LogReg + GridSearchCV, ROC-AUC), `/classify`, agente, log de pentest | `eda/classificacao_tp4.ipynb`, `models/`, `app/routes/classify.py`, `scripts/agent_triagem.py`, `pentest/log_pentest_tp4.md` |
+| TP5 | Agente com `SQLiteSession`, tools Pydantic, `tool_use_behavior`/`tool_choice`, relatório de pentest e resposta ao colega | `scripts/agent_tp5.py`, `docs/agente_tp5.md`, `pentest/relatorio-final.md`, `pentest/resposta-colega.md` |
+
+## Dataset
+
+- **MedPT** ([AKCIT/MedPT](https://huggingface.co/datasets/AKCIT/MedPT)), licença **CC BY 4.0**. Amostra de 5.000 linhas
+  (`random_state=42`) em `eda/medpt_amostra.csv`.
+- Texto: `question` · Intenção: `question_type` (7 classes). Justificativa e hipóteses em `eda/eda.md`.
 
 ## Objetivo do Projeto
 
-Servir como backend de um sistema de atendimento/triagem médica que, ao longo do
-bloco, vai incorporar um modelo de ML (desenvolvido por outro integrante da equipe) para classificar sintomas e um agente de
-IA para interação com o usuário. Nesta fase, a API ganhou persistência real
-(SQLModel), verificação de ownership (BOLA), headers de segurança, CORS com
-allowlist e rate limiting — além de ter sido auditada com OWASP ZAP.
+Backend de um sistema de atendimento/triagem médica: classifica a **intenção** da pergunta do paciente
+(modelo scikit-learn servido em `POST /classify`) e é consumido por um **agente de IA** (OpenAI Agents SDK +
+Ollama local) com memória persistente. A API tem persistência (SQLModel), verificação de ownership (BOLA),
+headers de segurança, CORS com allowlist e rate limiting. Foi auditada com OWASP ZAP e passou por pentest
+adversarial.
 
 ## Estrutura de Pastas
 
@@ -31,13 +52,20 @@ healthassist-api/
 │   │   ├── health.py           # GET /health
 │   │   ├── auth.py             # POST /auth/token (rate limited)
 │   │   ├── predict.py          # POST /predict (protegida por JWT, persiste Triagem)
+│   │   ├── classify.py         # POST /classify (JWT; intenção + probabilidade do modelo)
 │   │   └── triagens.py         # GET /triagens/{id} (protegida por JWT + BOLA)
 │   ├── middleware/
 │   │   └── security_headers.py # HSTS, X-Frame-Options, X-Content-Type-Options, CSP
 │   └── security/
 │       └── jwt_handler.py      # Geração/validação de JWT
 ├── tests/                      # Suite pytest (unitários + segurança: auth, BOLA, XSS, SQLi, headers, rate limit)
-├── scripts/seed.py             # Cria usuários de teste (admin/alice/bob) e triagens de exemplo
+├── eda/                        # Notebooks: EDA (eda_medpt), regressão (TP3), classificação (TP4) + relatórios
+├── models/                     # intent_classifier.joblib + manifest.json (sha256, métricas)
+├── scripts/
+│   ├── seed.py                 # Cria usuários de teste (admin/alice/bob) e triagens de exemplo
+│   ├── agent_triagem.py        # Agente TP4 (Agent + Runner + @function_tool → /classify)
+│   └── agent_tp5.py            # Agente TP5 (SQLiteSession, tools Pydantic, tool_use_behavior/tool_choice)
+├── pentest/                    # Log TP4, relatório final TP5, resposta ao colega e evidências
 ├── .github/workflows/security-tests.yml  # CI: pytest a cada push/PR
 ├── docs/
 │   ├── DFD.md                  # Data flow diagram + trust boundaries + CIA
@@ -56,8 +84,8 @@ Pré-requisitos: Python 3.10+ (projeto testado com 3.12).
 
 ```bash
 # 1. Clone o repositório
-git clone <url-do-repositorio>
-cd healthassist-api
+git clone https://github.com/GabrielOliveiraFreitas/healthassist-api-projeto-bloco.git
+cd healthassist-api-projeto-bloco
 
 # 2. Crie e ative um ambiente virtual
 python3 -m venv .venv
@@ -156,13 +184,23 @@ para os achados do scan OWASP ZAP e como cada um foi tratado.
 
 ## Status do Projeto
 
-- ✅ TP1 (Fase 2): API FastAPI + JWT
-- ✅ TP2: SQLModel, BOLA, headers de segurança, CORS, rate limiting, scan ZAP e
-  testes pytest de segurança (este repositório)
-- ✅ TP3: testes unitários e de segurança, CI/CD com gates (lint, SAST, SCA, cobertura),
-  auditoria final e planejamento do pentest
-- ⏳ Colega adversário e URL do alvo do pentest (ainda não definidos)
-- ⏳ EDA e modelo de ML (a cargo de outro integrante; entram depois e substituem o placeholder de `/predict`)
+- ✅ TP1: dataset MedPT, EDA, API FastAPI + JWT, DFD + CIA
+- ✅ TP2: heatmap + Mann-Whitney, SQLModel, BOLA, headers, CORS, rate limiting, scan ZAP
+- ✅ TP3: regressão linear (R²/RMSE), pergunta de classificação, testes + CI/CD com gates, auditoria final
+- ✅ TP4: classificador de intenções + `/classify`, agente autônomo, log parcial de pentest (TourShield)
+- ✅ TP5: agente com memória persistente, relatório final de pentest, resposta ao pentest recebido
+
+## Notebooks e agente
+
+```bash
+pip install -r requirements-dev.txt jupyter pandas matplotlib seaborn
+cd eda && jupyter notebook   # eda_medpt.ipynb, regressao_medpt.ipynb, classificacao_tp4.ipynb
+
+# Agente (requer a API rodando e um LLM compatível com OpenAI, ex.: Ollama com qwen2.5:7b)
+python scripts/agent_tp5.py conversa "Oi, meu nome e Lucas" --sessao paciente_lucas
+python scripts/agent_tp5.py historico --sessao paciente_lucas   # a memória persiste entre execuções
+# demais opções (comparar tool_use_behavior / tool_choice): docs/agente_tp5.md
+```
 
 ## CI/CD e gates de qualidade/segurança
 

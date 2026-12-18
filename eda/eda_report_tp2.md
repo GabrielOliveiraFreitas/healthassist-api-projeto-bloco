@@ -8,7 +8,7 @@ O HealthAssist propõe fazer a triagem inicial de um paciente a partir do texto 
 
 - **Dataset:** MedPT (AKCIT/MedPT), amostra de 5.000 linhas.
 - **Colunas:** `question` (pergunta do paciente), `answer` (resposta do profissional), `condition`, `medical_specialty`, `question_type` (categoria/intenção, 7 classes).
-- **Fonte e licença:** já documentadas no TP1 (ver `README.md`); sem licença explícita, uso restrito ao contexto acadêmico.
+- **Fonte e licença:** [AKCIT/MedPT](https://huggingface.co/datasets/AKCIT/MedPT), licença **CC BY 4.0** (documentadas no TP1, `eda/eda.md`).
 - **Features derivadas para esta etapa:** tamanho da pergunta e da resposta (em palavras e caracteres), número de palavras únicas na pergunta (riqueza de vocabulário) e a razão entre o tamanho da resposta e da pergunta.
 
 ## 3. Análise

@@ -42,18 +42,21 @@ matriz de confusão (acurácia é enganosa pelo forte desbalanceamento).
 
 ## (c) Colega adversário
 
-**Helena Gomes** — projeto **TourShield API**.
+Distribuição de alvos definida pelo professor (rodízio entre as duplas):
+
+- **Nós (Gabriel e Lucas) atacamos:** **Helena e Maria Paula**, projeto **TourShield API**.
+- **Somos atacados por:** **Francisco e Herbert** (alvo deles: a HealthAssist API).
 
 Troca de alvos autorizada e mútua dentro da disciplina (laboratório acadêmico,
 sem sistema de produção envolvido). Cada dupla disponibiliza sua API com usuários
 de seed e o arquivo OpenAPI/Swagger para a outra.
 
-- Dupla/colega adversário: **Helena Gomes (TourShield API)**
+- Dupla adversária (alvo): **Helena e Maria Paula (TourShield API)**
 
 ## (d) URL/IP da API adversária (alvo do TP4/TP5)
 
 - URL/IP da API alvo: **http://127.0.0.1:8800**
-- App alvo: **TourShield API v0.4.0** (FastAPI), laboratório local da colega Helena Gomes.
+- App alvo: **TourShield API v0.4.0** (FastAPI), laboratório local da dupla Helena e Maria Paula.
 - Arquivo OpenAPI/Swagger recebido: [x] sim — disponível em `GET /openapi.json`
   e `GET /docs` (Swagger self-hosted) do alvo.
 
