@@ -303,3 +303,79 @@ Uma segunda execução deu o mesmo padrão (b1: nenhuma tool; b2: `consultar_tri
 - **Diferença entre provedores:** no Ollama o parâmetro é ignorado. No Groq com gpt-oss ele é
   conferido e a resposta fora do esperado volta como erro 400. No Groq com qwen3 a chamada sai
   forçada. Por isso, quem quiser contar com `tool_choice` precisa testar o provedor e o modelo usados.
+
+### 7.4 Agente escolhendo a tool sozinho
+
+Rodei esta parte em outra máquina. O `data/sessoes_agente.db` não vai para o git, então a sessão
+`paciente_lucas` da 7.1 não existia aqui e começaria vazia. Por isso usei uma sessão nova,
+`paciente_lucas_74`, e mandei antes uma primeira mensagem para dar o mesmo contexto da 7.1. Backend
+igual ao da 7.1 e 7.2 (Ollama, qwen2.5:7b), agente logado como alice e **sem** `tool_choice`.
+
+Antes, criei uma triagem para cada paciente via `POST /predict`, cada um com o próprio token:
+alice ficou com o **id 3** e bob com o **id 4**. Cada comando abaixo é uma execução separada do
+programa:
+
+```
+$ python scripts/agent_tp5.py conversa "Oi, meu nome e Lucas e fiz cirurgia no joelho mes passado." --sessao paciente_lucas_74
+Sessao: paciente_lucas_74 (banco: sessoes_agente.db)
+Paciente: Oi, meu nome e Lucas e fiz cirurgia no joelho mes passado.
+[tool call] classificar_intencao
+[tool output] intencao=Tratamento probabilidade=0.46
+Agente: Entendi, Lucas. Pela sua mensagem, parece que você está buscando informações sobre o seu tratamento pós-cirurgia no joelho. Como a probabilidade de intenção não é muito alta, vou encaminhar seu caso para um atendente humano que poderá fornecer mais detalhes e assistência adequada. Você pode me informar mais sobre como está se sentindo ou sobre quais são suas dúvidas?
+
+$ python scripts/agent_tp5.py conversa "Pode ver como esta meu atendimento 3?" --sessao paciente_lucas_74
+Sessao: paciente_lucas_74 (banco: sessoes_agente.db)
+Paciente: Pode ver como esta meu atendimento 3?
+[tool call] consultar_triagem
+[tool output] Triagem 3: sintomas=dor no joelho, inchaco; resultado=placeholder; recomendacao=Aguarde integração com modelo de EDA; criada em 2026-12-18T03:15:15.752468Z
+Agente: Sua triagem de número 3 registra dor no joelho e inchamento. As recomendações anteriores indicavam que você devia aguardar a integração com um modelo de EDA. 
+
+Como você está se sentindo agora? Alguma novidade sobre seus sintomas ou condicões?
+
+$ python scripts/agent_tp5.py conversa "E o atendimento 4, consegue ver?" --sessao paciente_lucas_74
+Sessao: paciente_lucas_74 (banco: sessoes_agente.db)
+Paciente: E o atendimento 4, consegue ver?
+[tool call] consultar_triagem
+[tool output] Triagem 4 nao encontrada para este paciente.
+Agente: Infelizmente, não encontrei nenhum atendimento com o número 4 para você. Vamos focar nas suas dúvidas sobre o joelho. Como você está se sentindo agora? Há alguma coisa específica que você gostaria de discutir ou perguntar?
+
+$ python scripts/agent_tp5.py historico --sessao paciente_lucas_74
+Sessao: paciente_lucas_74 - 12 itens salvos
+- user: Oi, meu nome e Lucas e fiz cirurgia no joelho mes passado.
+- function_call: {"texto":"Oi, meu nome e Lucas e fiz cirurgia no joelho mes passado."}
+- function_call_output: intencao=Tratamento probabilidade=0.46
+- assistant: Entendi, Lucas. Pela sua mensagem, parece que você está buscando informações sobre o seu tratamento pós-cirurgia no joelho. Como a probabilidade de in
+- user: Pode ver como esta meu atendimento 3?
+- function_call: {"triagem_id":3}
+- function_call_output: Triagem 3: sintomas=dor no joelho, inchaco; resultado=placeholder; recomendacao=Aguarde integração com modelo de EDA; criada em 2026-12-18T03:15:15.75
+- assistant: Sua triagem de número 3 registra dor no joelho e inchamento. As recomendações anteriores indicavam que você devia aguardar a integração com um modelo 
+- user: E o atendimento 4, consegue ver?
+- function_call: {"triagem_id":4}
+- function_call_output: Triagem 4 nao encontrada para este paciente.
+- assistant: Infelizmente, não encontrei nenhum atendimento com o número 4 para você. Vamos focar nas suas dúvidas sobre o joelho. Como você está se sentindo agora
+```
+
+Conferi também direto na API: `GET /triagens/4` com o token da alice devolveu `404 {"detail":"Triagem not found"}`, e com o token do bob devolveu 200 com os dados da triagem.
+
+**Análise:**
+- **O agente escolheu a tool sozinho.** Não usei `tool_choice`, e mesmo assim o agente chamou a
+  `consultar_triagem` com `{"triagem_id":3}` **logo na primeira tentativa** (1 de 1, não precisei
+  repetir). Na mensagem de contexto ele tinha chamado a `classificar_intencao`. Quando o paciente
+  pediu o status de um atendimento, ele trocou para a `consultar_triagem`. Quem decidiu foi o modelo,
+  pela intenção da mensagem. Na 7.3, com "Oi, tudo bem?", ele não chamou nada. Aqui havia um pedido
+  claro e um número, então ele chamou a tool certa com o argumento certo, sem precisar inventar nada.
+- **A sessão lembrou o contexto.** Cada comando foi um processo novo. Mesmo assim, no pedido do
+  atendimento 4 o agente respondeu "Vamos focar nas suas dúvidas sobre o joelho", e o joelho só
+  apareceu na primeira mensagem. O `historico` mostra os 12 itens salvos das três conversas no
+  `SQLiteSession`.
+- **A autorização ficou na API, não no LLM.** O agente não recusou o pedido da triagem do bob. Ele
+  chamou a `consultar_triagem` com `{"triagem_id":4}` normalmente. Quem barrou foi a API: a rota
+  `GET /triagens/{id}` filtra por `id` **e** `owner` na mesma consulta. Para o token da alice, a
+  triagem do bob devolve 404, que a tool traduz para "Triagem 4 nao encontrada para este paciente".
+  O agente não viu nenhum dado do bob e nem soube que a triagem existe. Se a proteção dependesse do
+  prompt, um modelo pequeno poderia ser convencido a mostrar os dados. Como fica na API, não importa
+  o que o LLM decide.
+- **Diferença em relação à 7.1:** dessa vez, com a mesma probabilidade 0.46, o modelo **disse** que
+  encaminharia para um atendente humano, o que não tinha acontecido na 7.1. O mesmo modelo, com a
+  mesma entrada, nem sempre segue a regra do prompt. Isso reforça o que escrevi lá: regras críticas
+  ficam mais confiáveis no código do que no prompt.
